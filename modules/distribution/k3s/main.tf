@@ -74,16 +74,9 @@ runcmd:
         done
         mkfs.xfs -f ${local.disk_part}
       fi
-  # Mount rancher storage
-  - mkdir -p /var/lib/rancher
+  # Mount the data volume before installing Kubernetes.
   - |
-      UUID=$(blkid -s UUID -o value ${local.disk_part})
-      grep -q "$UUID" /etc/fstab || \
-      echo "UUID=$UUID /var/lib/rancher xfs defaults,noatime,nodiratime,nofail,x-systemd.device-timeout=30 0 2" >> /etc/fstab
-  - systemctl daemon-reload
-  - mount /var/lib/rancher
-  # Verify mount
-  - df -h /var/lib/rancher
+      ${indent(6, chomp(templatefile("${path.module}/../mount-rancher-volume.sh.tftpl", { disk_part = local.disk_part })))}
   # Configuring required drivers
 %{if var.is_gpu_instance~}
   - |

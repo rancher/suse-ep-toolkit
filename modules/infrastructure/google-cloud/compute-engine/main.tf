@@ -156,11 +156,7 @@ resource "google_compute_instance" "vm" {
     create_before_destroy = true
   }
   provisioner "remote-exec" {
-    inline = [
-      "echo 'Waiting for startup script to complete...'",
-      "while [ ! -f /var/run/startup_script_done ]; do echo 'Startup script is still running, sleeping 3 seconds' && sleep 3; done",
-      "echo 'Startup script completed!'"
-    ]
+    inline = [file("${path.module}/../../wait-for-startup.sh")]
     connection {
       type        = "ssh"
       host        = self.network_interface[0].access_config[0].nat_ip
