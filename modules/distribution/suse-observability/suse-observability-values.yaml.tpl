@@ -17,8 +17,8 @@ stackstate:
         ttl: "1h"
 %{if rancher_auth}
     rancher:
-      clientId: "${client_id}"
-      secret: "${client_secret}"
+      clientId: ${jsonencode(client_id)}
+      secret: ${jsonencode(client_secret)}
       baseUrl: "https://${rancher_host}"
   components:
     api:

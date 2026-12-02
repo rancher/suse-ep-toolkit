@@ -36,14 +36,7 @@ resource "null_resource" "create_suse_observability_rancher_oidc" {
 data "external" "suse_observability_oidc_rancher" {
   count      = var.suse_observability_rancher_auth ? 1 : 0
   depends_on = [null_resource.create_suse_observability_rancher_oidc]
-  program = ["bash", "-c", <<EOT
-    export KUBECONFIG=${var.kubeconfig_path}
-    sleep 30s
-    CLIENT_ID=$(kubectl get oidcclients.management.cattle.io oidc-observability -o jsonpath='{.status.clientID}')
-    CLIENT_SECRET=$(kubectl get secret $CLIENT_ID -n cattle-oidc-client-secrets -o jsonpath='{.data.client-secret-1}' | base64 -d)
-    echo "{\"client_id\": \"$CLIENT_ID\", \"client_secret\": \"$CLIENT_SECRET\"}"
-  EOT
-  ]
+  program    = ["bash", "${path.module}/read-rancher-oidc.sh", var.kubeconfig_path]
 }
 
 resource "helm_release" "suse_observability" {
@@ -67,8 +60,8 @@ resource "helm_release" "suse_observability" {
       bootstrap_token = random_password.suse_observability_bootstrap_token[0].result
       profile         = var.suse_observability_profile
       rancher_auth    = var.suse_observability_rancher_auth
-      client_id       = var.suse_observability_rancher_auth ? data.external.suse_observability_oidc_rancher[0].result.client_id : ""
-      client_secret   = var.suse_observability_rancher_auth ? data.external.suse_observability_oidc_rancher[0].result.client_secret : ""
+      client_id       = var.suse_observability_rancher_auth ? base64decode(data.external.suse_observability_oidc_rancher[0].result.client_id_base64) : ""
+      client_secret   = var.suse_observability_rancher_auth ? base64decode(data.external.suse_observability_oidc_rancher[0].result.client_secret_base64) : ""
       rancher_host    = var.rancher_host
     }))
   ]
