@@ -61,7 +61,29 @@ runcmd:
       fi
   # Mount the data volume before installing Kubernetes.
   - |
-      ${indent(6, chomp(templatefile("${path.module}/../mount-rancher-volume.sh.tftpl", { disk_part = local.disk_part })))}
+      # Cloud-init runs this block in the same shell as the rest of runcmd.
+      mount_failed() {
+        message="Could not mount ${local.disk_part} at /var/lib/rancher."
+        printf '%s\n' "$message" >&2
+        printf '%s\n' "$message" > /var/run/startup_script_failed
+        exit 1
+      }
+
+      mkdir -p /var/lib/rancher || mount_failed
+      uuid=$(blkid -s UUID -o value "${local.disk_part}") || mount_failed
+      [ -n "$uuid" ] || mount_failed
+
+      if ! findmnt --fstab --mountpoint /var/lib/rancher >/dev/null; then
+        printf 'UUID=%s /var/lib/rancher xfs defaults,noatime,nodiratime,nofail,x-systemd.device-timeout=30 0 2\n' "$uuid" >> /etc/fstab || mount_failed
+      fi
+      systemctl daemon-reload || mount_failed
+      if ! mountpoint -q /var/lib/rancher; then
+        mount /var/lib/rancher || mount_failed
+      fi
+
+      device_number=$(lsblk --nodeps --noheadings --raw --output MAJ:MIN "${local.disk_part}") || mount_failed
+      mounted=$(findmnt --noheadings --raw --output TARGET,MAJ:MIN --target /var/lib/rancher) || mount_failed
+      [ "$mounted" = "/var/lib/rancher $device_number" ] || mount_failed
   # Configuring required drivers
 %{if var.is_gpu_instance~}
   - |
