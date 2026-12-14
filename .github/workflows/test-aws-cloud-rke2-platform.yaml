@@ -10,6 +10,7 @@ concurrency:
 jobs:
   aws_infra_rke2_platform_test:
     runs-on: ubuntu-26.04
+    environment: aws-ci
     timeout-minutes: 50
     steps:
       - name: Checkout code

@@ -10,6 +10,7 @@ concurrency:
 jobs:
   gcp_infra_rke2_platform_test:
     runs-on: ubuntu-26.04
+    environment: gcp-ci
     timeout-minutes: 50
     steps:
       - name: Checkout code
