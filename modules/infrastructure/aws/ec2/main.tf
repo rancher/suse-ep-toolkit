@@ -190,10 +190,27 @@ resource "null_resource" "checking_cloud_init_script" {
     private_key = var.ssh_key_content
   }
   provisioner "remote-exec" {
-    inline = [
-      "echo 'Waiting for startup script to complete...'",
-      "while [ ! -f /var/run/startup_script_done ]; do echo 'Startup script is still running, sleeping 3 seconds' && sleep 3; done",
-      "echo 'Completed startup script!'"
+    inline = [<<-EOT
+      #!/bin/sh
+      echo 'Waiting for startup script to complete...'
+      elapsed=0
+      until [ -f /var/run/startup_script_done ]; do
+        if [ -s /var/run/startup_script_failed ]; then
+          cat /var/run/startup_script_failed >&2
+          exit 1
+        fi
+        if [ "$elapsed" -ge 1800 ]; then
+          echo 'Timed out after 30 minutes. Check /var/log/cloud-init-output.log on the node.' >&2
+          exit 1
+        fi
+        if [ $((elapsed % 60)) -eq 0 ]; then
+          echo "Startup script still running ($((elapsed / 60)) min elapsed)..."
+        fi
+        sleep 3
+        elapsed=$((elapsed + 3))
+      done
+      echo 'Startup script completed!'
+      EOT
     ]
   }
 }

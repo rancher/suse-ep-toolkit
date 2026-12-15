@@ -74,16 +74,23 @@ runcmd:
         done
         mkfs.xfs -f ${local.disk_part}
       fi
-  # Mount rancher storage
-  - mkdir -p /var/lib/rancher
+  # Mount the data volume before installing Kubernetes.
   - |
-      UUID=$(blkid -s UUID -o value ${local.disk_part})
-      grep -q "$UUID" /etc/fstab || \
-      echo "UUID=$UUID /var/lib/rancher xfs defaults,noatime,nodiratime,nofail,x-systemd.device-timeout=30 0 2" >> /etc/fstab
-  - systemctl daemon-reload
-  - mount /var/lib/rancher
-  # Verify mount
-  - df -h /var/lib/rancher
+      # All runcmd items run in one shell: exiting here stops the whole bootstrap.
+      fail() {
+        printf 'Data volume error: %s\n' "$1" | tee /var/run/startup_script_failed >&2
+        exit 1
+      }
+      mkdir -p /var/lib/rancher || fail "cannot create /var/lib/rancher"
+      uuid=$(blkid -s UUID -o value ${local.disk_part}) && [ -n "$uuid" ] || fail "no filesystem UUID on ${local.disk_part}"
+      findmnt --fstab --mountpoint /var/lib/rancher >/dev/null || \
+        echo "UUID=$uuid /var/lib/rancher xfs defaults,noatime,nodiratime,nofail,x-systemd.device-timeout=30 0 2" >> /etc/fstab || \
+        fail "cannot update /etc/fstab"
+      systemctl daemon-reload
+      mountpoint -q /var/lib/rancher || mount /var/lib/rancher || fail "cannot mount ${local.disk_part} at /var/lib/rancher"
+      # Make sure /var/lib/rancher is backed by the data volume, not the boot disk.
+      findmnt --source ${local.disk_part} --mountpoint /var/lib/rancher >/dev/null || \
+        fail "${local.disk_part} is not mounted at /var/lib/rancher"
   # Configuring required drivers
 %{if var.is_gpu_instance~}
   - |
