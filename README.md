@@ -130,6 +130,9 @@ Each module contains its own `docs.md` file with:
 - Configuration notes
 - Deployment requirements
 
+Repository-level guides are available in the `docs/` folder:
+- [How the CI/CD pipelines are secured (GitHub Environments, rulesets and Renovate)](docs/CI_SECURITY_SETTINGS.md)
+
 ## Available projects
 
 ### AWS
