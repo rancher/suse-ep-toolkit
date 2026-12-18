@@ -36,14 +36,29 @@ resource "null_resource" "create_suse_observability_rancher_oidc" {
 data "external" "suse_observability_oidc_rancher" {
   count      = var.suse_observability_rancher_auth ? 1 : 0
   depends_on = [null_resource.create_suse_observability_rancher_oidc]
-  program = ["bash", "-c", <<EOT
-    export KUBECONFIG=${var.kubeconfig_path}
-    sleep 30s
-    CLIENT_ID=$(kubectl get oidcclients.management.cattle.io oidc-observability -o jsonpath='{.status.clientID}')
-    CLIENT_SECRET=$(kubectl get secret $CLIENT_ID -n cattle-oidc-client-secrets -o jsonpath='{.data.client-secret-1}' | base64 -d)
-    echo "{\"client_id\": \"$CLIENT_ID\", \"client_secret\": \"$CLIENT_SECRET\"}"
+  program = ["bash", "-c", <<-EOT
+    set -euo pipefail
+    export KUBECONFIG=$1
+    deadline=$((SECONDS + 120))
+
+    # Print a jsonpath value, retrying while it is empty; fail on kubectl errors or timeout.
+    wait_for() {
+      local value
+      while (( SECONDS < deadline )); do
+        value=$(kubectl get --ignore-not-found --request-timeout=10s "$@") || { echo "Could not read $*" >&2; return 1; }
+        [[ -n $value ]] && { printf '%s' "$value"; return 0; }
+        sleep 2
+      done
+      echo "Timed out waiting for $*" >&2
+      return 1
+    }
+
+    client_id=$(wait_for oidcclients.management.cattle.io/oidc-observability -o 'jsonpath={.status.clientID}')
+    # Secret data is already base64, so it goes into the JSON as is.
+    client_secret_base64=$(wait_for "secret/$client_id" -n cattle-oidc-client-secrets -o 'jsonpath={.data.client-secret-1}')
+    printf '{"client_id":"%s","client_secret_base64":"%s"}\n' "$client_id" "$client_secret_base64"
   EOT
-  ]
+  , "read-rancher-oidc", var.kubeconfig_path]
 }
 
 resource "helm_release" "suse_observability" {
@@ -68,7 +83,7 @@ resource "helm_release" "suse_observability" {
       profile         = var.suse_observability_profile
       rancher_auth    = var.suse_observability_rancher_auth
       client_id       = var.suse_observability_rancher_auth ? data.external.suse_observability_oidc_rancher[0].result.client_id : ""
-      client_secret   = var.suse_observability_rancher_auth ? data.external.suse_observability_oidc_rancher[0].result.client_secret : ""
+      client_secret   = var.suse_observability_rancher_auth ? base64decode(data.external.suse_observability_oidc_rancher[0].result.client_secret_base64) : ""
       rancher_host    = var.rancher_host
     }))
   ]
